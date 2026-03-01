@@ -49,12 +49,28 @@ Write-Host "Repository: $GITHUB_USERNAME/$REPO_NAME" -ForegroundColor Yellow
 Write-Host ""
 
 # Setup remote
-try {
-    git remote remove origin -ErrorAction Stop
-} catch {
-    # ignore if remote doesn't exist
+# older Git versions may not support -ErrorAction; just ignore errors
+git remote remove origin 2>$null
+
+# if user wants to push to a repo name different from existing origin,
+# ensure the repository exists. try GitHub CLI if available.
+$remoteUrl = "https://github.com/$GITHUB_USERNAME/$REPO_NAME.git"
+if (-not (git ls-remote $remoteUrl >$null 2>&1)) {
+    if (Get-Command gh -ErrorAction SilentlyContinue) {
+        Write-Host "Repository $GITHUB_USERNAME/$REPO_NAME not found on GitHub." -ForegroundColor Yellow
+        $create = Read-Host "Would you like to create it via GitHub CLI? (y/n)"
+        if ($create -match '^[Yy]') {
+            gh repo create $GITHUB_USERNAME/$REPO_NAME --public --source=. --remote=origin --push
+            # gh will set remote and push for us; skip the manual add/push below
+            return
+        }
+    }
+    Write-Host "Please create the repository $GITHUB_USERNAME/$REPO_NAME on GitHub first." -ForegroundColor Red
+    Write-Host "Once created, rerun this script to add the remote and push." -ForegroundColor Red
+    exit 1
 }
-git remote add origin "https://github.com/$GITHUB_USERNAME/$REPO_NAME.git"
+
+git remote add origin $remoteUrl
 git branch -M main
 
 Write-Host "Pushing to GitHub..." -ForegroundColor Cyan
